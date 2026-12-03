@@ -1,6 +1,12 @@
 const Prompt = require("../models/prompt");
 const Admin = require("../models/admin");
+const EmailTemplate = require("../models/emailTemplate");
 const MEMORY_CONVERSATION_PROMPT_DEFAULT = require("../data/prompts/memoryConversationPrompt");
+const {
+  LMS_TEMPLATE_KEYS,
+  DEFAULT_SUBJECTS,
+  DEFAULT_HTML,
+} = require("../utils/lmsAccessEmail");
 
 const runSeeder = async () => {
   try {
@@ -76,6 +82,20 @@ const runSeeder = async () => {
       console.log("Admin seeded successfully!");
     } else {
       console.log("Admin already exist, skipping seeding");
+    }
+
+    // Seed default LMS Access email templates (DIY / DWY) if missing
+    for (const type of ["DIY", "DWY"]) {
+      const key = LMS_TEMPLATE_KEYS[type];
+      const existing = await EmailTemplate.findOne({ key }).lean();
+      if (!existing) {
+        await EmailTemplate.create({
+          key,
+          subject: DEFAULT_SUBJECTS[type],
+          html: DEFAULT_HTML[type],
+        });
+        console.log(`LMS Access template seeded: ${key}`);
+      }
     }
   } catch (err) {
     console.error("Error seeding:", err);

@@ -5,6 +5,29 @@
 
 const LIST_TYPES = "bullet|ordered|checked|unchecked";
 
+/**
+ * If someone pasted raw HTML source into Quill, tags are stored as entities
+ * (&lt;p&gt;...) and emails show the tags as plain text. Decode once when detected.
+ */
+function unescapeHtmlEntitiesIfNeeded(html) {
+  const s = String(html || "");
+  if (
+    !/&lt;\s*\/?\s*(?:p|div|br|strong|b|em|i|ol|ul|li|a|h[1-6]|span|table|tr|td|th)\b/i.test(
+      s
+    )
+  ) {
+    return s;
+  }
+
+  return s
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&#x0*27;/gi, "'");
+}
+
 function ensureQuillListUi(html) {
   return html.replace(
     new RegExp(
@@ -81,7 +104,7 @@ function repairLegacyOl(html) {
 function normalizeInvitationHtml(html) {
   if (!html || typeof html !== "string") return "";
 
-  let out = html;
+  let out = unescapeHtmlEntitiesIfNeeded(html);
 
   out = removeSoftHyphens(out);
   out = normalizeWrappingSpaces(out);
@@ -105,8 +128,11 @@ function normalizeInvitationHtml(html) {
 function formatHtmlForEmail(html) {
   if (!html || typeof html !== "string") return "";
 
+  // 0. Fix HTML that was pasted into Quill as plain text (escaped tags)
+  let out = unescapeHtmlEntitiesIfNeeded(html);
+
   // 1. Remove the Quill UI elements
-  let out = html.replace(/<span class="ql-ui"[^>]*>.*?<\/span>/gi, "");
+  out = out.replace(/<span class="ql-ui"[^>]*>.*?<\/span>/gi, "");
 
   // 2. Convert Quill's list format to standard HTML list tags (<ul> and <ol>)
   out = out.replace(/<(ol|ul)\b[^>]*>([\s\S]*?)<\/\1>/gi, (match, tag, inner) => {

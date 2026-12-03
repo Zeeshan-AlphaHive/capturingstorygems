@@ -5,6 +5,26 @@
 
 const LIST_TYPES = "bullet|ordered|checked|unchecked";
 
+/** Decode HTML pasted into Quill as plain text (&lt;p&gt;...) so tags render. */
+function unescapeHtmlEntitiesIfNeeded(html: string): string {
+  const s = String(html || "");
+  if (
+    !/&lt;\s*\/?\s*(?:p|div|br|strong|b|em|i|ol|ul|li|a|h[1-6]|span|table|tr|td|th)\b/i.test(
+      s
+    )
+  ) {
+    return s;
+  }
+
+  return s
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&#x0*27;/gi, "'");
+}
+
 function ensureQuillListUi(html: string): string {
   return html.replace(
     new RegExp(
@@ -81,7 +101,7 @@ function repairLegacyOl(html: string): string {
 export function normalizeInvitationHtml(html: string): string {
   if (!html) return "";
 
-  let out = html;
+  let out = unescapeHtmlEntitiesIfNeeded(html);
 
   out = removeSoftHyphens(out);
   out = normalizeWrappingSpaces(out);

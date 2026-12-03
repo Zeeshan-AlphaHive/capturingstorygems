@@ -8,6 +8,7 @@ const { configurations } = require("../../configs/config.js");
 const { sendMail } = require("../../utils/send-mail.js");
 const { checkoutSuccessEmail } = require("../../data/emails.js");
 const { notifyBookPaymentSuccess } = require("../../utils/bookOrderEmails.js");
+const { sendLmsAccessEmail } = require("../../utils/lmsAccessEmail.js");
 const cart = require("../../models/cart.js");
 
 let stripeClient;
@@ -444,6 +445,26 @@ const checkoutComplete = async (req, res) => {
         expiryDate
       );
       await sendMail(emailTemplate, dynamicData);
+
+      // Auto-send LMS Access email for DIY / DWY plan purchases (admin-editable templates)
+      try {
+        const lmsResult = await sendLmsAccessEmail({
+          planType: plan.type,
+          planName: plan.name,
+          toEmail: email,
+        });
+        if (lmsResult.sent) {
+          console.log("LMS Access email sent", {
+            planType: plan.type,
+            key: lmsResult.key,
+            to: email,
+          });
+        } else if (!lmsResult.skipped) {
+          console.warn("LMS Access email not sent", lmsResult);
+        }
+      } catch (e) {
+        console.error("Failed to send LMS Access email after checkout:", e);
+      }
 
       // consume discount from user's totalDiscount
       try {
