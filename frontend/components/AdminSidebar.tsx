@@ -79,6 +79,11 @@ const menu = [
     label: "Invitation Page",
     href: "/admin/invitation-editor",
   },
+  {
+    icon: <MdOutlineMailOutline />,
+    label: "LMS Access",
+    href: "/admin/lms-access",
+  },
 
   {
     icon: <LiaCrownSolid />,
