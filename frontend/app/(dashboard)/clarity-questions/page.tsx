@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { toast } from "sonner";
 import { FaChevronRight } from "react-icons/fa";
+import { Mic } from "lucide-react";
+import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { handleSessionExpiry } from "@/utils/handleSessionExpiry";
 import { PrivateRoute } from "@/utils/RouteProtection";
 const serverBaseUrl = process.env.NEXT_PUBLIC_BACKEND_SERVER_URL;
@@ -17,6 +19,13 @@ export default function ClarityQuestions() {
   );
   const [isFinished, setIsFinished] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const {
+    isRecording,
+    recordingTime,
+    startRecording,
+    stopRecording,
+  } = useAudioRecorder();
 
   useEffect(() => {
     const storedStoryId = sessionStorage.getItem("storyId");
@@ -44,7 +53,64 @@ export default function ClarityQuestions() {
 
   const router = useRouter();
 
+  const stopRecordingIfActive = () => {
+    if (isRecording) {
+      stopRecording().catch(() => {});
+    }
+  };
+
+  const handleMicToggle = async () => {
+    if (isRecording) {
+      try {
+        const audioBlob = await stopRecording();
+        setIsTranscribing(true);
+
+        const token = localStorage.getItem("token");
+        const formData = new FormData();
+        formData.append("audio", audioBlob, "audio.webm");
+
+        const response = await fetch(`${serverBaseUrl}/user/story/transcribe`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        });
+
+        const data = await response.json();
+        setIsTranscribing(false);
+
+        if (response.ok && data.response?.text) {
+          const transcribedText = data.response.text.trim();
+          if (transcribedText) {
+            setAnswers((prev) => {
+              const updated = [...prev];
+              const base = (updated[currentQuestionIndex] || "").trim();
+              const space = base ? " " : "";
+              updated[currentQuestionIndex] = base + space + transcribedText;
+              return updated;
+            });
+            toast.success("Transcription complete!");
+          }
+        } else {
+          if (handleSessionExpiry(data.message, router)) return;
+          toast.error(data.message || "Failed to transcribe audio");
+        }
+      } catch (err: any) {
+        setIsTranscribing(false);
+        toast.error("Error transcribing audio: " + err.message);
+      }
+    } else {
+      try {
+        await startRecording();
+      } catch (err: any) {
+        toast.error("Could not access microphone: " + err.message);
+      }
+    }
+  };
+
   const handleNextClick = () => {
+    stopRecordingIfActive();
     if (currentQuestionIndex < questions.length - 1) {
       setCurrentQuestionIndex(currentQuestionIndex + 1);
     } else {
@@ -53,6 +119,7 @@ export default function ClarityQuestions() {
     }
   };
   const handleSkipClick = () => {
+    stopRecordingIfActive();
     if (currentQuestionIndex < questions.length - 1) {
       setCurrentQuestionIndex(currentQuestionIndex + 1);
     } else {
@@ -150,13 +217,45 @@ export default function ClarityQuestions() {
             </p>
 
             {/* Answer Input */}
-            <div className="mb-8 relative">
-              <textarea
-                value={answers[currentQuestionIndex]}
-                onChange={handleAnswerChange}
-                placeholder="Type your answer here..."
-                className="w-full h-36 sm:h-48 lg:h-55 p-4 border border-[#A8DADC] rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-[#457B9D] focus:border-transparent text-[#457B9D] bg-[#F1FAEE] placeholder-[#457B9D] text-base sm:text-lg lg:text-xl"
-              />
+            <div className="mb-8">
+              {isRecording && (
+                <div className="mb-2 text-sm text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-200 flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                  <span>
+                    Recording… {Math.floor(recordingTime / 60)}:
+                    {String(recordingTime % 60).padStart(2, "0")} — tap the mic
+                    again when you&apos;re done
+                  </span>
+                </div>
+              )}
+              {isTranscribing && (
+                <div className="mb-2 text-sm text-blue-700 bg-blue-50 p-2.5 rounded-lg border border-blue-200 flex items-center gap-2">
+                  <span className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                  <span>Transcribing your answer… Please wait.</span>
+                </div>
+              )}
+              <div className="relative">
+                <textarea
+                  value={answers[currentQuestionIndex]}
+                  onChange={handleAnswerChange}
+                  disabled={isRecording || isTranscribing || isLoading}
+                  placeholder="Type your answer here, or use the mic to speak…"
+                  className="w-full h-36 sm:h-48 lg:h-55 p-4 pr-14 border border-[#A8DADC] rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-[#457B9D] focus:border-transparent text-[#457B9D] bg-[#F1FAEE] placeholder-[#457B9D] text-base sm:text-lg lg:text-xl disabled:opacity-80"
+                />
+                <button
+                  type="button"
+                  onClick={handleMicToggle}
+                  disabled={isTranscribing || isLoading}
+                  title={isRecording ? "Stop recording" : "Voice input"}
+                  className={`absolute bottom-3 right-3 p-2.5 rounded-full transition duration-200 shadow-lg ${
+                    isRecording
+                      ? "bg-red-500 hover:bg-red-600 animate-pulse"
+                      : "bg-[#457B9D] hover:bg-[#1D3557] hover:shadow-xl transform hover:scale-110"
+                  } disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none`}
+                >
+                  <Mic className="w-5 h-5 text-white" />
+                </button>
+              </div>
             </div>
 
             {/* Navigation Buttons */}
